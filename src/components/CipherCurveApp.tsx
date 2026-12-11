@@ -423,7 +423,7 @@ export function CipherCurveApp({
                 <div className="bg-[#FAF6EE] px-3 pt-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src="/larry-snafu.jpg"
+                    src={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/editorial/larry-snafu.jpg`}
                     alt="Befuddled older gentleman squinting at an elliptic curve"
                     className="w-full h-auto rounded-xl border border-[#EAE0CF]"
                   />
