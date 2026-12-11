@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+:root {
+  --background: #FAF6EE;
+  --foreground: #1F1A17;
+  --paper: #FFFDF8;
+  --border-warm: #E2D7C5;
+  --terracotta: #C85A32;
+  --teal: #2A6F7B;
+  --mustard: #C98A1B;
+  --olive: #3F6E50;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
+}
+
+html {
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #FAF6EE;
+  color: #1F1A17;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  background-image:
+    radial-gradient(ellipse 90% 45% at 50% -10%, rgba(212, 150, 42, 0.10), transparent),
+    linear-gradient(rgba(31, 26, 23, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(31, 26, 23, 0.032) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+}
+
+.font-serif {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+.font-mono {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Curb Your Enthusiasm inspired bold tight display heading */
+.curb-title {
+  font-family: var(--font-sans), sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  line-height: 0.94;
+}
+
+/* Tactile mid-century print card */
+.editorial-card {
+  background-color: #FFFDF8;
+  border: 1.5px solid #DED2BE;
+  box-shadow: 0 3px 0 #E7DEC9;
+}
+
+/* Classic sitcom "Directed By" end-credit gag card */
+.sitcom-credit-card {
+  background-color: #141210;
+  color: #FAF6EE;
+  border: 2px solid #1F1A17;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F1E9DA;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C9BBA4;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #A9997F;
+}
