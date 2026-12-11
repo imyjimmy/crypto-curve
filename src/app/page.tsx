@@ -33,11 +33,11 @@ async function CipherCurveLoader({ searchParams }: HomePageProps) {
 
 function LabSkeleton() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#070b14] text-slate-300">
+    <div className="min-h-screen flex items-center justify-center bg-[#FAF6EE] text-[#1F1A17]">
       <div className="flex flex-col items-center gap-3">
-        <div className="h-9 w-9 animate-spin rounded-full border-2 border-emerald-400/30 border-t-emerald-400" />
-        <p className="font-mono text-xs text-slate-400">
-          Loading CipherCurve Lab from Supabase…
+        <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#C85A32]/25 border-t-[#C85A32]" />
+        <p className="font-mono text-xs text-[#6E6256]">
+          Loading Curve Your Cryptography from Supabase…
         </p>
       </div>
     </div>

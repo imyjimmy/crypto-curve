@@ -373,6 +373,73 @@ export function computeFiniteFieldPoints(
 }
 
 /**
+ * Exact modular arithmetic point addition on y² ≡ x³ + ax + b (mod p)
+ * so the finite-field graph plots genuine k·G discrete jumps across the grid!
+ */
+export function computeFiniteFieldScalarHops(
+  a: number,
+  b: number,
+  p: number,
+  maxK = 8
+): Array<{ k: number; x: number; y: number }> {
+  const mod = (n: number, m: number) => ((n % m) + m) % m;
+  const modPow = (base: number, exp: number, m: number) => {
+    let res = 1;
+    let bVal = mod(base, m);
+    let e = exp;
+    while (e > 0) {
+      if (e & 1) res = (res * bVal) % m;
+      bVal = (bVal * bVal) % m;
+      e >>= 1;
+    }
+    return res;
+  };
+  const modInv = (n: number, m: number) => modPow(n, m - 2, m);
+
+  const pts = computeFiniteFieldPoints(a, b, p);
+  if (pts.length === 0) return [];
+
+  // Pick a non-zero-y generator point near the left-middle of the field
+  const G =
+    pts.find((pt) => pt.y !== 0 && pt.x >= Math.floor(p / 7)) ??
+    pts.find((pt) => pt.y !== 0) ??
+    pts[0];
+
+  const aInt = mod(Math.round(a), p);
+  const addMod = (
+    P: { x: number; y: number },
+    Q: { x: number; y: number }
+  ): { x: number; y: number } | null => {
+    if (P.x === Q.x && mod(P.y + Q.y, p) === 0) return null;
+    let lam: number;
+    if (P.x === Q.x && P.y === Q.y) {
+      const denom = mod(2 * P.y, p);
+      if (denom === 0) return null;
+      lam = mod((3 * P.x * P.x + aInt) * modInv(denom, p), p);
+    } else {
+      const denom = mod(Q.x - P.x, p);
+      if (denom === 0) return null;
+      lam = mod((Q.y - P.y) * modInv(denom, p), p);
+    }
+    const rx = mod(lam * lam - P.x - Q.x, p);
+    const ry = mod(lam * (P.x - rx) - P.y, p);
+    return { x: rx, y: ry };
+  };
+
+  const hops: Array<{ k: number; x: number; y: number }> = [
+    { k: 1, x: G.x, y: G.y },
+  ];
+  let curr = G;
+  for (let k = 2; k <= maxK; k++) {
+    const next = addMod(curr, G);
+    if (!next) break;
+    hops.push({ k, x: next.x, y: next.y });
+    curr = next;
+  }
+  return hops;
+}
+
+/**
  * Exact real-number Weierstrass point addition on y² = x³ + ax + b
  * for animating G, 2G, 3G, ..., kG in the beginner visualizer!
  */

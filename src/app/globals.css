@@ -1,68 +1,84 @@
 @import "tailwindcss";
 
 :root {
-  --background: #070b14;
-  --foreground: #f1f5f9;
+  --background: #FAF6EE;
+  --foreground: #1F1A17;
+  --paper: #FFFDF8;
+  --border-warm: #E2D7C5;
+  --terracotta: #C85A32;
+  --teal: #2A6F7B;
+  --mustard: #C98A1B;
+  --olive: #3F6E50;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
   scroll-behavior: smooth;
 }
 
 body {
-  background-color: #070b14;
-  color: #f1f5f9;
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  background-color: #FAF6EE;
+  color: #1F1A17;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   background-image:
-    radial-gradient(ellipse 80% 50% at 50% -15%, rgba(62, 207, 142, 0.12), transparent),
-    radial-gradient(ellipse 60% 40% at 85% 15%, rgba(56, 189, 248, 0.08), transparent),
-    linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    radial-gradient(ellipse 90% 45% at 50% -10%, rgba(212, 150, 42, 0.10), transparent),
+    linear-gradient(rgba(31, 26, 23, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(31, 26, 23, 0.032) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+}
+
+.font-serif {
+  font-family: var(--font-serif), Georgia, serif;
 }
 
 .font-mono {
-  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-@keyframes pulse-glow {
-  0%, 100% {
-    opacity: 0.7;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.06);
-  }
+/* Curb Your Enthusiasm inspired bold tight display heading */
+.curb-title {
+  font-family: var(--font-sans), sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  line-height: 0.94;
 }
 
-.animate-pulse-glow {
-  animation: pulse-glow 2.2s ease-in-out infinite;
+/* Tactile mid-century print card */
+.editorial-card {
+  background-color: #FFFDF8;
+  border: 1.5px solid #DED2BE;
+  box-shadow: 0 3px 0 #E7DEC9;
 }
 
-/* Custom sleek dark scrollbars */
+/* Classic sitcom "Directed By" end-credit gag card */
+.sitcom-credit-card {
+  background-color: #141210;
+  color: #FAF6EE;
+  border: 2px solid #1F1A17;
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
+  background: #F1E9DA;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.35);
+  background: #C9BBA4;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.6);
+  background: #A9997F;
 }
