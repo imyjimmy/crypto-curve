@@ -80,10 +80,33 @@ export interface CurveUsageStat {
   count: number;
 }
 
+export interface PartnerTokenEventRow {
+  id: string;
+  session_code: string;
+  partner_name: string;
+  postgres_role: string;
+  scope: "database_token_access:read" | "database_token_access:write";
+  connection_mode: "supavisor_jit" | "direct_ssl";
+  event_type:
+    | "token_minted"
+    | "handshake_verified"
+    | "token_rotated"
+    | "tamper_blocked"
+    | "replay_blocked"
+    | "ssl_enforced_reject"
+    | "jit_flag_missing"
+    | "access_revoked";
+  jwt_kid: string;
+  signature_valid: boolean;
+  detail: string;
+  created_at: string;
+}
+
 export interface InitialCatalogData {
   families: CryptoFamily[];
   algorithms: CryptoAlgorithm[];
   curves: EllipticCurveInfo[];
   recentMessages: EncryptedMessageRow[];
   curveStats: Record<string, number>;
+  recentPartnerEvents: PartnerTokenEventRow[];
 }

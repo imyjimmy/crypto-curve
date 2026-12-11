@@ -410,3 +410,254 @@ export function addWeierstrassPoints(
     slope,
   };
 }
+
+// ============================================================================
+// REAL ES256 (ECDSA over NIST P-256 + SHA-256) JWT Engine
+// Demonstrates Supabase's Trusted Partner Database Token Access + 9x faster ES256
+// ============================================================================
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(str: string): Uint8Array<ArrayBuffer> {
+  const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (str.length % 4)) % 4);
+  const binary = atob(padded);
+  const buf = new ArrayBuffer(binary.length);
+  const out = new Uint8Array(buf);
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+function encodeJsonBase64Url(obj: unknown): string {
+  return toBase64Url(new TextEncoder().encode(JSON.stringify(obj)));
+}
+
+export interface Es256SigningKeyPair {
+  kid: string;
+  privateKeyHex: string;
+  publicKeyHex: string;
+  jwkPublic: {
+    kty: "EC";
+    crv: "P-256";
+    alg: "ES256";
+    use: "sig";
+    kid: string;
+    x: string;
+    y: string;
+  };
+}
+
+export interface PartnerJwtPayload {
+  iss: string;
+  sub: string;
+  aud: string;
+  partner: string;
+  client_id: string;
+  role: string;
+  scope: "database_token_access:read" | "database_token_access:write";
+  project_refs: string[];
+  jti: string;
+  refresh_generation: number;
+  iat: number;
+  exp: number;
+}
+
+export interface SignedPartnerJwt {
+  token: string;
+  headerB64: string;
+  payloadB64: string;
+  signatureB64: string;
+  header: { alg: "ES256"; typ: "JWT"; kid: string };
+  payload: PartnerJwtPayload;
+  signElapsedMs: number;
+}
+
+export interface JwtVerificationResult {
+  valid: boolean;
+  reason: string;
+  verifyElapsedMs: number;
+  decodedPayload?: PartnerJwtPayload;
+}
+
+export function generateEs256SigningKeyPair(): Es256SigningKeyPair {
+  const { secretKey } = p256.keygen();
+  // Uncompressed 65-byte point: 0x04 || X (32B) || Y (32B) so we can publish a real JWK!
+  const uncompressedPub = p256.getPublicKey(secretKey, false);
+  const xBytes = uncompressedPub.slice(1, 33);
+  const yBytes = uncompressedPub.slice(33, 65);
+  const kidSuffix = bytesToHex(xBytes.slice(0, 4));
+  const kid = `sb-es256-${kidSuffix}`;
+
+  return {
+    kid,
+    privateKeyHex: bytesToHex(secretKey),
+    publicKeyHex: bytesToHex(uncompressedPub),
+    jwkPublic: {
+      kty: "EC",
+      crv: "P-256",
+      alg: "ES256",
+      use: "sig",
+      kid,
+      x: toBase64Url(xBytes),
+      y: toBase64Url(yBytes),
+    },
+  };
+}
+
+export function signPartnerJwtEs256(
+  signingKey: Es256SigningKeyPair,
+  payload: PartnerJwtPayload
+): SignedPartnerJwt {
+  const start = performance.now();
+  const header = {
+    alg: "ES256" as const,
+    typ: "JWT" as const,
+    kid: signingKey.kid,
+  };
+  const headerB64 = encodeJsonBase64Url(header);
+  const payloadB64 = encodeJsonBase64Url(payload);
+  const signingInput = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
+
+  // Real ECDSA signature over NIST P-256 (prehash: true applies SHA-256 per ES256 / RFC 7518)
+  const sigBytes = p256.sign(signingInput, hexToBytes(signingKey.privateKeyHex), {
+    lowS: true,
+    prehash: true,
+  });
+  const signatureB64 = toBase64Url(sigBytes);
+  const signElapsedMs = Math.max(0.05, Number((performance.now() - start).toFixed(2)));
+
+  return {
+    token: `${headerB64}.${payloadB64}.${signatureB64}`,
+    headerB64,
+    payloadB64,
+    signatureB64,
+    header,
+    payload,
+    signElapsedMs,
+  };
+}
+
+export function verifyPartnerJwtEs256(
+  token: string,
+  publicKeyHex: string,
+  options?: {
+    expectedProjectRef?: string;
+    revoked?: boolean;
+  }
+): JwtVerificationResult {
+  const start = performance.now();
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) {
+      return {
+        valid: false,
+        reason: "401 JWT could not be decoded — malformed token structure.",
+        verifyElapsedMs: Math.max(0.05, Number((performance.now() - start).toFixed(2))),
+      };
+    }
+
+    const [headerB64, payloadB64, signatureB64] = parts;
+    const signingInput = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
+    const sigBytes = fromBase64Url(signatureB64);
+    const pubBytes = hexToBytes(publicKeyHex);
+
+    const isSigValid = p256.verify(sigBytes, signingInput, pubBytes, {
+      prehash: true,
+    });
+
+    const decodedPayload = JSON.parse(
+      new TextDecoder().decode(fromBase64Url(payloadB64))
+    ) as PartnerJwtPayload;
+
+    const verifyElapsedMs = Math.max(
+      0.05,
+      Number((performance.now() - start).toFixed(2))
+    );
+
+    if (!isSigValid) {
+      return {
+        valid: false,
+        reason:
+          "401 Invalid ES256 Signature — P-256 ECDSA proof failed! Payload claims were tampered with after signing.",
+        verifyElapsedMs,
+        decodedPayload,
+      };
+    }
+
+    if (options?.revoked) {
+      return {
+        valid: false,
+        reason:
+          "401 Access Revoked — Organization revoked this OAuth app; JIT provider immediately rejected token & closed sessions.",
+        verifyElapsedMs,
+        decodedPayload,
+      };
+    }
+
+    if (
+      options?.expectedProjectRef &&
+      !decodedPayload.project_refs.includes(options.expectedProjectRef)
+    ) {
+      return {
+        valid: false,
+        reason:
+          "403 Authorization does not cover this project — customer did not select this project ref during scoped OAuth.",
+        verifyElapsedMs,
+        decodedPayload,
+      };
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (decodedPayload.exp <= nowSec) {
+      return {
+        valid: false,
+        reason:
+          "401 Invalid access token — 24-hour TTL expired; refresh token rotation required.",
+        verifyElapsedMs,
+        decodedPayload,
+      };
+    }
+
+    return {
+      valid: true,
+      reason: `ES256 (P-256) signature verified against JWKS key ${decodedPayload.jti.slice(0, 8)} in ${verifyElapsedMs}ms.`,
+      verifyElapsedMs,
+      decodedPayload,
+    };
+  } catch {
+    return {
+      valid: false,
+      reason: "401 JWT could not be decoded.",
+      verifyElapsedMs: Math.max(0.05, Number((performance.now() - start).toFixed(2))),
+    };
+  }
+}
+
+/**
+ * Escalates a signed JWT's payload claim (read -> write) WITHOUT re-signing,
+ * so beginners can watch real P-256 ECDSA catch claim forgery instantly!
+ */
+export function tamperPartnerJwtScope(token: string): string {
+  const parts = token.split(".");
+  if (parts.length !== 3) return token;
+  const decoded = JSON.parse(
+    new TextDecoder().decode(fromBase64Url(parts[1]))
+  ) as PartnerJwtPayload;
+  const tamperedPayload: PartnerJwtPayload = {
+    ...decoded,
+    scope:
+      decoded.scope === "database_token_access:read"
+        ? "database_token_access:write"
+        : "database_token_access:read",
+    role: "postgres_superuser_escalated",
+  };
+  const newPayloadB64 = encodeJsonBase64Url(tamperedPayload);
+  return `${parts[0]}.${newPayloadB64}.${parts[2]}`;
+}
