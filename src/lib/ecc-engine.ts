@@ -1,0 +1,412 @@
+import { p256, p384 } from "@noble/curves/nist.js";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { x25519 } from "@noble/curves/ed25519.js";
+import type { SupportedDemoCurveId } from "@/types/crypto";
+
+export interface KeyPairHex {
+  curveId: SupportedDemoCurveId;
+  privateKeyHex: string;
+  publicKeyHex: string;
+}
+
+export interface EncryptionTrace {
+  curveId: SupportedDemoCurveId;
+  sharedSecretHex: string;
+  hkdfSaltHex: string;
+  derivedAesKeyHex: string;
+  ivHex: string;
+  ciphertextHex: string;
+  authTagHex: string;
+  plaintextLength: number;
+  elapsedMs: number;
+}
+
+export interface DecryptionResult {
+  ok: boolean;
+  plaintext?: string;
+  sharedSecretHex?: string;
+  derivedAesKeyHex?: string;
+  error?: string;
+  tampered?: boolean;
+  elapsedMs: number;
+}
+
+export const SUPPORTED_DEMO_CURVES: {
+  id: SupportedDemoCurveId;
+  label: string;
+  shortLabel: string;
+  keyBytes: number;
+  formula: string;
+}[] = [
+  {
+    id: "p256",
+    label: "P-256 (NIST / secp256r1)",
+    shortLabel: "P-256",
+    keyBytes: 32,
+    formula: "y² = x³ - 3x + b",
+  },
+  {
+    id: "secp256k1",
+    label: "secp256k1 (Bitcoin / Ethereum)",
+    shortLabel: "secp256k1",
+    keyBytes: 32,
+    formula: "y² = x³ + 7",
+  },
+  {
+    id: "x25519",
+    label: "X25519 (Curve25519 / Signal)",
+    shortLabel: "X25519",
+    keyBytes: 32,
+    formula: "y² = x³ + 486662x² + x",
+  },
+  {
+    id: "p384",
+    label: "P-384 (NIST High-Assurance)",
+    shortLabel: "P-384",
+    keyBytes: 48,
+    formula: "y² = x³ - 3x + b (384-bit)",
+  },
+];
+
+export function isSupportedDemoCurve(id: string): id is SupportedDemoCurveId {
+  return id === "p256" || id === "secp256k1" || id === "x25519" || id === "p384";
+}
+
+export function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
+  const clean = hex.trim().toLowerCase().replace(/^0x/, "");
+  if (clean.length % 2 !== 0 || !/^[0-9a-f]*$/.test(clean)) {
+    throw new Error("Invalid hex string");
+  }
+  const buffer = new ArrayBuffer(clean.length / 2);
+  const out = new Uint8Array(buffer);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+export function truncateHex(hex: string, head = 10, tail = 8): string {
+  if (!hex || hex.length <= head + tail + 3) return hex;
+  return `${hex.slice(0, head)}…${hex.slice(-tail)}`;
+}
+
+export function generateKeyPair(curveId: SupportedDemoCurveId): KeyPairHex {
+  switch (curveId) {
+    case "p256": {
+      const { secretKey, publicKey } = p256.keygen();
+      return {
+        curveId,
+        privateKeyHex: bytesToHex(secretKey),
+        publicKeyHex: bytesToHex(publicKey),
+      };
+    }
+    case "secp256k1": {
+      const { secretKey, publicKey } = secp256k1.keygen();
+      return {
+        curveId,
+        privateKeyHex: bytesToHex(secretKey),
+        publicKeyHex: bytesToHex(publicKey),
+      };
+    }
+    case "x25519": {
+      const { secretKey, publicKey } = x25519.keygen();
+      return {
+        curveId,
+        privateKeyHex: bytesToHex(secretKey),
+        publicKeyHex: bytesToHex(publicKey),
+      };
+    }
+    case "p384": {
+      const { secretKey, publicKey } = p384.keygen();
+      return {
+        curveId,
+        privateKeyHex: bytesToHex(secretKey),
+        publicKeyHex: bytesToHex(publicKey),
+      };
+    }
+  }
+}
+
+export function computeSharedSecretHex(
+  curveId: SupportedDemoCurveId,
+  myPrivateKeyHex: string,
+  peerPublicKeyHex: string
+): string {
+  const priv = hexToBytes(myPrivateKeyHex);
+  const pub = hexToBytes(peerPublicKeyHex);
+
+  let rawShared: Uint8Array;
+  switch (curveId) {
+    case "p256":
+      rawShared = p256.getSharedSecret(priv, pub);
+      break;
+    case "secp256k1":
+      rawShared = secp256k1.getSharedSecret(priv, pub);
+      break;
+    case "x25519":
+      rawShared = x25519.getSharedSecret(priv, pub);
+      break;
+    case "p384":
+      rawShared = p384.getSharedSecret(priv, pub);
+      break;
+  }
+
+  return bytesToHex(rawShared);
+}
+
+async function deriveAesKeyFromSharedSecret(
+  sharedSecretHex: string,
+  saltHex: string,
+  curveId: SupportedDemoCurveId
+): Promise<{ cryptoKey: CryptoKey; keyHex: string }> {
+  const secretBytes = hexToBytes(sharedSecretHex);
+  const saltBytes = hexToBytes(saltHex);
+  const infoBytes = new TextEncoder().encode(`ciphercurve-ecies-v1:${curveId}`);
+
+  const baseKey = await globalThis.crypto.subtle.importKey(
+    "raw",
+    secretBytes,
+    { name: "HKDF" },
+    false,
+    ["deriveKey"]
+  );
+
+  const cryptoKey = await globalThis.crypto.subtle.deriveKey(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: saltBytes,
+      info: infoBytes,
+    },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    true,
+    ["encrypt", "decrypt"]
+  );
+
+  const exportedRaw = await globalThis.crypto.subtle.exportKey("raw", cryptoKey);
+  return {
+    cryptoKey,
+    keyHex: bytesToHex(new Uint8Array(exportedRaw)),
+  };
+}
+
+export async function encryptMessageOnCurve(params: {
+  curveId: SupportedDemoCurveId;
+  senderPrivateKeyHex: string;
+  recipientPublicKeyHex: string;
+  plaintext: string;
+}): Promise<EncryptionTrace> {
+  const start = performance.now();
+  const { curveId, senderPrivateKeyHex, recipientPublicKeyHex, plaintext } = params;
+
+  const sharedSecretHex = computeSharedSecretHex(
+    curveId,
+    senderPrivateKeyHex,
+    recipientPublicKeyHex
+  );
+
+  const saltBytes = new Uint8Array(16);
+  const ivBytes = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(saltBytes);
+  globalThis.crypto.getRandomValues(ivBytes);
+
+  const hkdfSaltHex = bytesToHex(saltBytes);
+  const ivHex = bytesToHex(ivBytes);
+
+  const { cryptoKey, keyHex: derivedAesKeyHex } = await deriveAesKeyFromSharedSecret(
+    sharedSecretHex,
+    hkdfSaltHex,
+    curveId
+  );
+
+  const encodedPlaintext = new TextEncoder().encode(plaintext);
+  const encryptedBuf = await globalThis.crypto.subtle.encrypt(
+    {
+      name: "AES-GCM",
+      iv: ivBytes,
+      tagLength: 128,
+    },
+    cryptoKey,
+    encodedPlaintext
+  );
+
+  const fullCiphertextBytes = new Uint8Array(encryptedBuf);
+  const ciphertextHex = bytesToHex(fullCiphertextBytes);
+  // Last 16 bytes (32 hex chars) of AES-GCM output are the 128-bit authentication tag
+  const authTagHex = ciphertextHex.slice(-32);
+  const elapsedMs = Math.max(0.1, Number((performance.now() - start).toFixed(2)));
+
+  return {
+    curveId,
+    sharedSecretHex,
+    hkdfSaltHex,
+    derivedAesKeyHex,
+    ivHex,
+    ciphertextHex,
+    authTagHex,
+    plaintextLength: encodedPlaintext.length,
+    elapsedMs,
+  };
+}
+
+export async function decryptMessageOnCurve(params: {
+  curveId: SupportedDemoCurveId;
+  recipientPrivateKeyHex: string;
+  senderPublicKeyHex: string;
+  hkdfSaltHex: string;
+  ivHex: string;
+  ciphertextHex: string;
+}): Promise<DecryptionResult> {
+  const start = performance.now();
+  try {
+    const {
+      curveId,
+      recipientPrivateKeyHex,
+      senderPublicKeyHex,
+      hkdfSaltHex,
+      ivHex,
+      ciphertextHex,
+    } = params;
+
+    const sharedSecretHex = computeSharedSecretHex(
+      curveId,
+      recipientPrivateKeyHex,
+      senderPublicKeyHex
+    );
+
+    const { cryptoKey, keyHex: derivedAesKeyHex } = await deriveAesKeyFromSharedSecret(
+      sharedSecretHex,
+      hkdfSaltHex,
+      curveId
+    );
+
+    const ivBytes = hexToBytes(ivHex);
+    const cipherBytes = hexToBytes(ciphertextHex);
+
+    const decryptedBuf = await globalThis.crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv: ivBytes,
+        tagLength: 128,
+      },
+      cryptoKey,
+      cipherBytes
+    );
+
+    const plaintext = new TextDecoder().decode(decryptedBuf);
+    return {
+      ok: true,
+      plaintext,
+      sharedSecretHex,
+      derivedAesKeyHex,
+      elapsedMs: Math.max(0.1, Number((performance.now() - start).toFixed(2))),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      tampered: true,
+      error:
+        err instanceof Error
+          ? "AES-GCM authentication failed — ciphertext was tampered with or key does not match."
+          : "Decryption failed.",
+      elapsedMs: Math.max(0.1, Number((performance.now() - start).toFixed(2))),
+    };
+  }
+}
+
+/**
+ * Flips a single bit in a hex string so beginners can witness AES-GCM tamper detection live.
+ */
+export function flipOneBitInHex(hex: string): string {
+  if (!hex || hex.length < 2) return hex;
+  const bytes = hexToBytes(hex);
+  const idx = Math.floor(bytes.length / 2);
+  bytes[idx] = bytes[idx] ^ 0x01;
+  return bytesToHex(bytes);
+}
+
+/**
+ * Generates a short readable Austin-hackathon-friendly room code like "CURVE-7K4M".
+ */
+export function generateRoomCode(): string {
+  const prefixes = ["CURVE", "ECDH", "AUSTIN", "CIPHER", "ALICE"];
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const randBytes = new Uint8Array(5);
+  globalThis.crypto.getRandomValues(randBytes);
+  const prefix = prefixes[randBytes[0] % prefixes.length];
+  let suffix = "";
+  for (let i = 1; i < 5; i++) {
+    suffix += chars[randBytes[i] % chars.length];
+  }
+  return `${prefix}-${suffix}`;
+}
+
+/**
+ * Computes discrete points on a small toy finite field curve y² ≡ x³ + ax + b (mod p)
+ * so beginners can see how real-world curves look as discrete points modulo a prime!
+ */
+export function computeFiniteFieldPoints(
+  a: number,
+  b: number,
+  p = 73
+): Array<{ x: number; y: number }> {
+  const mod = (n: number, m: number) => ((n % m) + m) % m;
+  const points: Array<{ x: number; y: number }> = [];
+  const aInt = Math.round(a);
+  const bInt = Math.round(b);
+  for (let x = 0; x < p; x++) {
+    const rhs = mod(x * x * x + aInt * x + bInt, p);
+    for (let y = 0; y < p; y++) {
+      if (mod(y * y, p) === rhs) {
+        points.push({ x, y });
+      }
+    }
+  }
+  return points;
+}
+
+/**
+ * Exact real-number Weierstrass point addition on y² = x³ + ax + b
+ * for animating G, 2G, 3G, ..., kG in the beginner visualizer!
+ */
+export interface Point2D {
+  x: number;
+  y: number;
+}
+
+export function addWeierstrassPoints(
+  P: Point2D,
+  Q: Point2D,
+  a: number
+): { sum: Point2D; intersection: Point2D; slope: number } | null {
+  const eps = 1e-9;
+  let slope: number;
+  if (Math.abs(P.x - Q.x) < eps) {
+    if (Math.abs(P.y + Q.y) < eps || Math.abs(P.y) < eps) {
+      return null; // Point at infinity
+    }
+    // Point doubling: tangent slope
+    slope = (3 * P.x * P.x + a) / (2 * P.y);
+  } else {
+    // Chord slope
+    slope = (Q.y - P.y) / (Q.x - P.x);
+  }
+
+  const rx = slope * slope - P.x - Q.x;
+  const ryIntersection = slope * (rx - P.x) + P.y;
+  const ry = -ryIntersection;
+
+  if (!Number.isFinite(rx) || !Number.isFinite(ry)) return null;
+  return {
+    intersection: { x: rx, y: ryIntersection },
+    sum: { x: rx, y: ry },
+    slope,
+  };
+}

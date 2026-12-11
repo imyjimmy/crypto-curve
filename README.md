@@ -1,36 +1,16 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CipherCurve — Interactive Cryptography & Elliptic Curve Lab
 
-## Getting Started
+Built from scratch for **Supabase Builder Day Austin**.
 
-First, run the development server:
+## What It Does
+- **Cryptography Families Explorer**: Beginner-friendly taxonomy grouped by family (**Symmetric**, **Asymmetric & Elliptic Curve**, **Cryptographic Hashing**, **Key Derivation & Post-Quantum**) backed by Supabase Postgres with plain-English analogies, real-world apps, and ECC vs. RSA key-size comparisons.
+- **Interactive Elliptic Curve Visualizer**: Compare **P-256**, **secp256k1**, **Curve25519 / X25519**, **Ed25519**, and **P-384** with smooth real-number curve plots, interactive scalar multiplication (`k · G`) chord-and-tangent hops, and a `mod 73` finite-field scatter toggle.
+- **Alice ↔ Bob "Hello World" Curve Encryption Lab**: Real client-side **ECDH + HKDF-SHA256 + AES-256-GCM** using `@noble/curves` and Web Crypto over **Supabase Postgres + Supabase Realtime**:
+  - 1-Screen Sandbox mode & 2-Device Live Room invite links (`?room=CODE&role=bob`).
+  - Zero private keys or plaintext ever touch Supabase.
+  - Built-in **Eve Tamper Simulator** (flip 1 bit in transit to watch AES-GCM authentication catch tampering live).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Stack
+- Next.js 16 (App Router, Turbopack, TypeScript, Tailwind CSS v4)
+- Supabase Postgres, Row Level Security (RLS), and Supabase Realtime
+- `@noble/curves` (P-256, secp256k1, X25519, P-384) + native Web Crypto API
